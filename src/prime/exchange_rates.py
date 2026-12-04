@@ -17,10 +17,15 @@ def load_rate(
     day: date,
     currency: str,
     db_path: Path = DB_PATH,
+    *,
+    force: bool = False,
 ):
     """Получить курс из локальной базы или загрузить из ЦБ."""
 
-    cached = get_rate(day, currency, db_path)
+    cached = (
+    None if force
+    else get_rate(day, currency, db_path)
+    )
 
     if cached is not None:
         log.info(
