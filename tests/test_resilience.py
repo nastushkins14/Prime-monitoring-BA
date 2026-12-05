@@ -16,6 +16,36 @@ from prime.variants import get_variant
 
 VARIANT = 41
 
+def mock_successful_rates(api):
+    """Зарегистрировать тестовые ответы ЦБ."""
+
+    rates = {
+        17: ("17.05.2025", "11,1593"),
+        18: ("17.05.2025", "11,1593"),
+        19: ("17.05.2025", "11,1593"),
+        20: ("20.05.2025", "11,1179"),
+        21: ("21.05.2025", "11,1625"),
+        22: ("22.05.2025", "11,0876"),
+        23: ("23.05.2025", "11,0101"),
+    }
+
+    for day, (cbr_date, rate) in rates.items():
+        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+        <ValCurs Date="{cbr_date}">
+            <Valute>
+                <CharCode>CNY</CharCode>
+                <Nominal>1</Nominal>
+                <Value>{rate}</Value>
+                <VunitRate>{rate}</VunitRate>
+            </Valute>
+        </ValCurs>
+        """
+
+        api.get(
+            f"{URL}?date_req={day}/05/2025",
+            content=xml.encode("utf-8"),
+            status_code=200,
+        )
 
 def count_rates(db_path: Path) -> int:
     """Посчитать количество сохранённых курсов."""
@@ -49,7 +79,8 @@ def main():
         # Проверка 1: ошибка 503
         print("\n=== Проверка 1: HTTP 503 ===")
 
-        with requests_mock.Mocker(real_http=True) as api:
+        with requests_mock.Mocker() as api:
+            mock_successful_rates(api)
             failed = api.get(
                 failed_url,
                 status_code=503,
@@ -79,7 +110,8 @@ def main():
         # Проверка 2: восстановление ЦБ
         print("\n=== Проверка 2: восстановление ===")
 
-        with requests_mock.Mocker(real_http=True) as api:
+        with requests_mock.Mocker() as api:
+            mock_successful_rates(api)
             report_2 = build_report(VARIANT, db_path)
 
             assert api.call_count == 1
@@ -105,7 +137,8 @@ def main():
         # Проверка 3: полный кэш
         print("\n=== Проверка 3: повторный запуск ===")
 
-        with requests_mock.Mocker(real_http=True) as api:
+        with requests_mock.Mocker() as api:
+            mock_successful_rates(api)
             report_3 = build_report(VARIANT, db_path)
 
             assert api.call_count == 0
@@ -125,7 +158,8 @@ def main():
 
         db_403 = Path(tmp) / "test_403.sqlite"
 
-        with requests_mock.Mocker(real_http=True) as api:
+        with requests_mock.Mocker() as api:
+            mock_successful_rates(api)
             failed = api.get(
                 failed_url,
                 status_code=403,

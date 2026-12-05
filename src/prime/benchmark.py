@@ -1,31 +1,42 @@
-import sys
+import argparse
 import json
+import logging
 import subprocess
-from datetime import timedelta
+import sys
 
-from prime.variants import get_variant
-from prime.payments import compare_payments
-from datetime import date
+from datetime import date, timedelta
 from statistics import median
 from time import perf_counter
 
 from prime.config import get_engine, get_clickhouse_client
+from prime.log import setup_logging
+from prime.variants import get_variant
 from prime.payments import (
     SQL_POSTGRES,
     SQL_CLICKHOUSE,
     period_bounds,
+    compare_payments,
 )
+
+
+log = logging.getLogger(__name__)
 
 
 def peak_mib() -> float:
     """Пиковая резидентная память процесса Python, МиБ."""
-    import resource
+
     if sys.platform == "win32":
         import psutil
 
-        return psutil.Process().memory_info().peak_wset / 2**20
+        return (
+            psutil.Process().memory_info().peak_wset
+            / 2**20
+        )
 
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    import resource
+    peak = resource.getrusage(
+        resource.RUSAGE_SELF
+    ).ru_maxrss
 
     return peak / (
         2**20 if sys.platform == "darwin" else 2**10
@@ -108,11 +119,6 @@ def benchmark_clickhouse(
 
 
 def main():
-    import argparse
-    import json
-
-    from prime.variants import get_variant
-
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
@@ -147,22 +153,32 @@ def main():
     if args.days < 1:
         parser.error("Период должен быть положительным")
 
-    from datetime import timedelta
-
     first_day, _, _ = get_variant(args.variant)
 
     last_day = first_day + timedelta(
         days=args.days - 1
     )
 
-    if args.backend == "postgres":
-        result = benchmark_postgres(
-            first_day, last_day, args.repeats
+    try:
+        if args.backend == "postgres":
+            result = benchmark_postgres(
+                first_day, last_day, args.repeats
+            )
+        else:
+            result = benchmark_clickhouse(
+                first_day, last_day, args.repeats
+            )
+
+    except Exception as error:
+        setup_logging()
+
+        log.error(
+            "Ошибка бенчмарка %s: %s",
+            args.backend,
+            type(error).__name__,
         )
-    else:
-        result = benchmark_clickhouse(
-            first_day, last_day, args.repeats
-        )
+
+        raise SystemExit(1) from None
 
     print(json.dumps(result))
 

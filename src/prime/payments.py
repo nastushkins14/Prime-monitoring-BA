@@ -1,6 +1,8 @@
+import logging
 from datetime import date, datetime, time, timedelta, timezone
 from prime.config import get_engine, get_clickhouse_client
 
+log = logging.getLogger(__name__)
 
 SQL_POSTGRES = """
     SELECT
@@ -113,17 +115,44 @@ def compare_payments(
     last_day: date,
 ) -> list:
     """Сверить дневные показатели PostgreSQL и ClickHouse."""
-    pg_rows = fill_missing_days(
-        postgres_payments(first_day, last_day),
-        first_day,
-        last_day,
-    )
 
-    ch_rows = fill_missing_days(
-        clickhouse_payments(first_day, last_day),
-        first_day,
-        last_day,
-    )
+    try:
+        pg_rows = fill_missing_days(
+            postgres_payments(first_day, last_day),
+            first_day,
+            last_day,
+        )
+
+    except Exception as error:
+        log.error(
+            "PostgreSQL: ошибка получения данных "
+            "за период %s — %s. Причина: %s",
+            first_day,
+            last_day,
+            type(error).__name__,
+        )
+        raise RuntimeError(
+            "Не удалось получить данные PostgreSQL"
+        ) from None
+
+    try:
+        ch_rows = fill_missing_days(
+            clickhouse_payments(first_day, last_day),
+            first_day,
+            last_day,
+        )
+
+    except Exception as error:
+        log.error(
+            "ClickHouse: ошибка получения данных "
+            "за период %s — %s. Причина: %s",
+            first_day,
+            last_day,
+            type(error).__name__,
+        )
+        raise RuntimeError(
+            "Не удалось получить данные ClickHouse"
+        ) from None
 
     for pg_row, ch_row in zip(
         pg_rows, ch_rows, strict=True
